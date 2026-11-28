@@ -312,23 +312,13 @@ final class SupabaseBackend: AuthService, WineCatalogService, TastingService, So
         return try await fetchCatalogSample(limit: limit)
     }
 
-    private struct RatedRow: Decodable { var vintageId: UUID }
-
-    /// Ordering the whole catalog view by rating count meant sorting every wine (0.6–4s).
-    /// Only a handful of wines have ratings, so fetch those ids first, then pad.
+    /// The most-rated wines, padded with the wider catalog, in one request
+    /// (`catalog_sample`; was three in a row, ~1.9s median).
     private func fetchCatalogSample(limit: Int) async throws -> [Wine] {
         try await run {
-            let ratedData = try await client.from("wine_rating_stats").select("vintage_id")
-                .order("ratings_count", ascending: false).limit(limit).execute().data
-            let ratedIDs = try decode([RatedRow].self, ratedData).map(\.vintageId)
-            let rated = try await wines(ids: ratedIDs)
-            var sample = ratedIDs.compactMap { rated[$0] }
-            if sample.count < limit {
-                let padData = try await client.from("wine_catalog").select().limit(limit).execute().data
-                let seen = Set(sample.map(\.id))
-                let pad = try decode([WineCatalogRow].self, padData).map(\.wine).filter { !seen.contains($0.id) }
-                sample += pad.prefix(limit - sample.count)
-            }
+            let data = try await client.rpc("catalog_sample", params: ["lim": limit]).execute().data
+            let sample = try decode([WineCatalogRow].self, data).map(\.wine)
+            await remember(sample)
             await sampleCache.store(sample, for: limit)
             if let data = try? JSONEncoder().encode(sample) { try? data.write(to: Self.sampleFile, options: .atomic) }
             return sample
@@ -546,13 +536,11 @@ final class SupabaseBackend: AuthService, WineCatalogService, TastingService, So
 
     func reviews(forWine wineID: UUID, limit: Int) async throws -> [ReviewItem] {
         try await run {
-            let reviewed = try await client.from("wine_reviews").select("entry_id,user_id,body")
-                .order("created_at", ascending: false).limit(200).execute().data
-            let reviewIDs = Set(try decode([ReviewRead].self, reviewed).map(\.entryId))
-            let data = try await client.from("tasting_entries").select(Self.entryColumns)
-                .eq("vintage_id", value: wineID.uuidString).order("created_at", ascending: false).limit(limit * 3).execute().data
-            let rows = try decode([TastingRow].self, data).filter { reviewIDs.contains($0.id) }
-            return Array(try await hydrate(Array(rows.prefix(limit))))
+            // Only this wine's entries that have a written review (inner join on wine_reviews).
+            // Was: the 200 newest reviews of any wine, filtered here, which dropped older ones.
+            let data = try await client.from("tasting_entries").select(Self.entryColumns + ",wine_reviews!inner(entry_id)")
+                .eq("vintage_id", value: wineID.uuidString).order("created_at", ascending: false).limit(limit).execute().data
+            return try await hydrate(try decode([TastingRow].self, data))
         }
     }
 
@@ -565,12 +553,8 @@ final class SupabaseBackend: AuthService, WineCatalogService, TastingService, So
     func friendRatings(forWine wineID: UUID) async throws -> [FriendRating] {
         let viewer = try await me()
         return try await run {
-            let following = try await followingIDs(of: viewer)
-            guard !following.isEmpty else { return [] }
-            let data = try await client.from("tasting_entries").select(Self.entryColumns)
-                .eq("vintage_id", value: wineID.uuidString).in("user_id", values: following.map(\.uuidString))
-                .order("created_at", ascending: false).execute().data
-            let rows = try decode([TastingRow].self, data)
+            let data = try await client.rpc("friend_ratings", params: ["wine": wineID]).execute().data
+            let rows = try decode([TastingRow].self, data).filter { $0.userId != viewer }
             let people = try await profiles(ids: rows.map(\.userId))
             return rows.compactMap { row in people[row.userId].map { FriendRating(friend: $0, rating: row.rating, entryID: row.id) } }
         }
@@ -589,19 +573,13 @@ final class SupabaseBackend: AuthService, WineCatalogService, TastingService, So
     func profileSummary(userID: UUID) async throws -> ProfileSummary {
         let viewer = try await me()
         return try await run {
-            let profile = try await loadProfile(userID)
-            let followers = try await client.from("user_follows").select("follower_id", head: true, count: .exact)
-                .eq("followee_id", value: userID.uuidString).eq("status", value: "accepted").execute().count ?? 0
-            let following = try await client.from("user_follows").select("followee_id", head: true, count: .exact)
-                .eq("follower_id", value: userID.uuidString).eq("status", value: "accepted").execute().count ?? 0
-            let tastings = try await client.from("tasting_entries").select("id", head: true, count: .exact)
-                .eq("user_id", value: userID.uuidString).execute().count ?? 0
-            let mine = try await client.from("user_follows").select("follower_id,followee_id,status")
-                .eq("follower_id", value: viewer.uuidString).eq("followee_id", value: userID.uuidString).execute().data
-            let relation = try decode([FollowRow].self, mine).first
-            let canView = userID == viewer || !profile.isPrivate || relation?.status == "accepted"
-            return ProfileSummary(profile: profile, followers: followers, following: following, tastings: tastings,
-                                  isFollowing: relation != nil, canViewContent: canView)
+            // One request (`profile_summary`; was five in a row).
+            let data = try await client.rpc("profile_summary", params: ["target": userID]).execute().data
+            guard let row = try decode([ProfileSummaryRow].self, data).first else { throw AppError.notFound }
+            let profile = row.profile.profile
+            let canView = userID == viewer || !profile.isPrivate || row.myStatus == "accepted"
+            return ProfileSummary(profile: profile, followers: row.followers, following: row.following, tastings: row.tastings,
+                                  isFollowing: row.myStatus != nil, canViewContent: canView)
         }
     }
 
@@ -666,26 +644,37 @@ final class SupabaseBackend: AuthService, WineCatalogService, TastingService, So
         }
     }
 
+    private struct FeedParams: Encodable {
+        var before: String?
+        var lim: Int
+    }
+
+    private struct ProfileSummaryRow: Decodable {
+        var profile: ProfileRow
+        var followers: Int
+        var following: Int
+        var tastings: Int
+        var myStatus: String?
+    }
+
     func feed(before: Date?, limit: Int) async throws -> [FeedItem] {
         let viewer = try await me()
         return try await run {
-            let circle = (try await followingIDs(of: viewer) + [viewer]).map(\.uuidString)
-            var query = client.from("activities").select("id,actor_id,kind,vintage_id,entry_id,created_at")
-                .in("actor_id", values: circle)
-            if let before {
-                query = query.lt("created_at", value: ISO8601DateFormatter().string(from: before))
-            }
-            let data = try await query.order("created_at", ascending: false).limit(limit).execute().data
+            // The viewer's circle is resolved on the server (`feed_activities`; was two requests in a row).
+            let params = FeedParams(before: before.map { ISO8601DateFormatter().string(from: $0) }, lim: limit)
+            let data = try await client.rpc("feed_activities", params: params).execute().data
             let activities = try decode([ActivityRow].self, data)
 
+            // Entries, wines and people don't depend on each other: fetch them together.
             let entryIDs = activities.compactMap(\.entryId).map(\.uuidString)
-            var entries: [UUID: ReviewItem] = [:]
-            if !entryIDs.isEmpty {
+            async let entriesTask: [UUID: ReviewItem] = {
+                guard !entryIDs.isEmpty else { return [:] }
                 let rows = try await client.from("tasting_entries").select(Self.entryColumns).in("id", values: entryIDs).execute().data
-                entries = Dictionary(try await hydrate(try decode([TastingRow].self, rows)).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            }
-            let wines = try await wines(ids: activities.compactMap(\.vintageId))
-            let actors = try await profiles(ids: activities.map(\.actorId))
+                return Dictionary(try await hydrate(try decode([TastingRow].self, rows)).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            }()
+            async let winesTask = wines(ids: activities.compactMap(\.vintageId))
+            async let actorsTask = profiles(ids: activities.map(\.actorId))
+            let (entries, wines, actors) = try await (entriesTask, winesTask, actorsTask)
             return activities.compactMap { a in
                 guard let actor = actors[a.actorId] else { return nil }
                 let item = a.entryId.flatMap { entries[$0] }

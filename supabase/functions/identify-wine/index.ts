@@ -113,34 +113,35 @@ Deno.serve(async (req) => {
   });
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-  const { data: { user } } = await userClient.auth.getUser();
+  // Checking the session and reading the upload don't depend on each other.
+  type Payload = { image_base64?: string; ocr_text?: string[]; text_key?: string };
+  const [{ data: { user } }, payload] = await Promise.all([
+    userClient.auth.getUser(),
+    req.json().then((p: Payload) => p, () => null),
+  ]);
   if (!user) return json({ error: "unauthorized" }, 401);
+  if (!payload) return json({ error: "invalid JSON" }, 400);
 
-  // Invite-only: accounts that haven't redeemed a code can't spend AI credits.
-  const { data: member } = await admin.from("profiles").select("member_since").eq("id", user.id).maybeSingle();
-  if (!member?.member_since) return json({ error: "invite required" }, 403);
-
-  let payload: { image_base64?: string; ocr_text?: string[]; text_key?: string };
-  try {
-    payload = await req.json();
-  } catch {
-    return json({ error: "invalid JSON" }, 400);
-  }
   const ocr = (payload.ocr_text ?? []).filter((l) => typeof l === "string").slice(0, 80);
   const textKey = (payload.text_key ?? ocr.join(" ")).toLowerCase().trim();
   if (!payload.image_base64 && ocr.length === 0) return json({ error: "image or text required" }, 400);
   if ((payload.image_base64?.length ?? 0) > 4_000_000) return json({ error: "image too large" }, 413);
+  const textHash = await sha256(textKey || payload.image_base64!.slice(0, 10_000));
 
-  // Basic abuse guard: cap AI-backed scans per user per hour.
+  // Membership, the hourly cap and the label cache are independent reads: run them together.
   const since = new Date(Date.now() - 3600_000).toISOString();
-  const { count } = await admin.from("scan_history").select("id", { count: "exact", head: true })
-    .eq("user_id", user.id).gte("created_at", since);
+  const [{ data: member }, { count }, cacheHit] = await Promise.all([
+    admin.from("profiles").select("member_since").eq("id", user.id).maybeSingle(),
+    admin.from("scan_history").select("id", { count: "exact", head: true }).eq("user_id", user.id).gte("created_at", since),
+    textKey ? admin.from("label_cache").select("*").eq("text_hash", textHash).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  // Invite-only: accounts that haven't redeemed a code can't spend AI credits.
+  if (!member?.member_since) return json({ error: "invite required" }, 403);
+  // Basic abuse guard: cap AI-backed scans per user per hour.
   if ((count ?? 0) >= MAX_SCANS_PER_HOUR) return json({ error: "scan limit reached, try again later" }, 429);
 
-  const textHash = await sha256(textKey || payload.image_base64!.slice(0, 10_000));
-  let cached = textKey
-    ? (await admin.from("label_cache").select("*").eq("text_hash", textHash).maybeSingle()).data
-    : null;
+  let cached = cacheHit.data;
+  let cacheWrite: PromiseLike<unknown> = Promise.resolve();
 
   if (!cached) {
     try {
@@ -152,7 +153,8 @@ Deno.serve(async (req) => {
         identity_confidence: result.identity_confidence,
         model: MODEL,
       };
-      await admin.from("label_cache").upsert(cached);
+      // Saved while the catalog match below runs; awaited before responding.
+      cacheWrite = admin.from("label_cache").upsert(cached).then(({ error }) => { if (error) console.error(error); });
     } catch (error) {
       console.error(error);
       return json({ error: "label reading unavailable" }, 502);
@@ -179,23 +181,37 @@ Deno.serve(async (req) => {
       ? await userClient.from("wine_catalog").select("id, product_id, year, vintage_config").in("id", strong.map((m) => m.vintage_id))
       : { data: [] };
     const byId = new Map((rows ?? []).map((r: { id: string }) => [r.id, r]));
-    for (const m of strong) {
+    // All at once rather than in turn, but one ensure_vintage per wine: two rows of
+    // the same wine resolve to the same vintage, and racing inserts of it would collide.
+    const ensured = new Map<string, Promise<string | null>>();
+    const ensure = (productId: string) => {
+      if (!ensured.has(productId)) {
+        ensured.set(productId, (async () => {
+          const { data, error } = await userClient.rpc("ensure_vintage", {
+            p_product: productId, p_year: label.vintage, p_bottle_size_ml: label.volume_ml ?? 750,
+          });
+          if (error) console.error(error);
+          return (data as string | null) ?? null;
+        })());
+      }
+      return ensured.get(productId)!;
+    };
+    await Promise.all(strong.map(async (m) => {
       const row = byId.get(m.vintage_id) as { product_id: string; year: number | null; vintage_config: string | null } | undefined;
-      if (!row || row.year === label.vintage || row.vintage_config === "non_vintage") continue;
-      const { data: vintageId, error } = await userClient.rpc("ensure_vintage", {
-        p_product: row.product_id, p_year: label.vintage, p_bottle_size_ml: label.volume_ml ?? 750,
-      });
-      if (error || !vintageId) { if (error) console.error(error); continue; }
+      if (!row || row.year === label.vintage || row.vintage_config === "non_vintage") return;
+      const vintageId = await ensure(row.product_id);
+      if (!vintageId) return;
       // Undo match_wines' year penalty now that the year is exact.
       m.score = Math.min(1, m.score / (row.year === null ? 0.97 : 0.75));
       m.vintage_id = vintageId as string;
-    }
+    }));
     // Several rows of one wine can resolve to the same vintage; keep the best.
     const best = new Map<string, Match>();
     for (const m of candidates) if ((best.get(m.vintage_id)?.score ?? -1) < m.score) best.set(m.vintage_id, m);
     candidates = [...best.values()].sort((a, b) => b.score - a.score);
   }
 
+  await cacheWrite;
   return json({
     text_hash: textHash,
     extraction: label,
