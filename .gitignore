@@ -1,8 +1,7 @@
 .DS_Store
 build/
 DerivedData/
-*.xcodeproj/xcuserdata/
-*.xcworkspace/xcuserdata/
+xcuserdata/
 Config/Secrets.xcconfig
 supabase/.env
 supabase/functions/.env
