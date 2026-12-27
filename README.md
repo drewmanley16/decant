@@ -1,6 +1,28 @@
+<div align="center">
+
+<img src="web/img/icon.png" width="96" alt="Decant app icon">
+
 # Decant
 
-A native iOS app for discovering, scanning, rating, collecting and sharing wine. Think Vivino + Letterboxd, plus an interactive 3D cellar.
+**Every great bottle, remembered.**
+
+Scan a wine label, rate what's in your glass, and keep your bottles in a 3D cellar you share with friends.
+
+[![App Store](https://img.shields.io/badge/App_Store-Download-0D96F6?style=flat-square&logo=appstore&logoColor=white)](https://apps.apple.com/us/app/decant-wine-scanner-cellar/id6827748559)
+[![Website](https://img.shields.io/badge/Website-getdecant.xyz-7d1a35?style=flat-square)](https://www.getdecant.xyz)
+![Swift 6](https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white)
+![iOS 17+](https://img.shields.io/badge/iOS-17+-000000?style=flat-square&logo=apple&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-Postgres-3FCF8E?style=flat-square&logo=supabase&logoColor=white)
+
+<img src="screenshots/header/decant-header-3840x1646.png" alt="Seven wine bottles on a shelf in Decant's 3D cellar">
+
+<img src="screenshots/iphone-6.3/1-cellar.png" width="24%" alt="3D cellar"> <img src="screenshots/iphone-6.3/2-inspect.png" width="24%" alt="Turning a bottle around"> <img src="screenshots/iphone-6.3/4-wine-detail.png" width="24%" alt="Wine details"> <img src="screenshots/iphone-6.3/6-stats.png" width="24%" alt="Tasting stats">
+
+<sub>Live on the App Store. Invite-only for now: ask a friend for their code.</sub>
+
+</div>
+
+## Overview
 
 **Critical journey (working end to end):** open app → scan a label → identify the wine and vintage → view details → rate → add to cellar → open the 3D cellar → tap the bottle → rotate and inspect it → see your rating → share a story card.
 
@@ -211,7 +233,6 @@ For production, license a provider (for example Wine-Searcher, Global Wine Datab
 - A licensed wine data import.
 - Embedding-based recommendations behind `RecommendationEngine`.
 - UI tests and snapshot tests.
-- App Store assets.
 
 **Later:** restaurant wine-list scanning, an AI sommelier, winery visit logs, location-based discovery, blind tasting mode, a yearly recap, friend tasting sessions, public cellar tours, cellar rooms and lighting themes.
 
