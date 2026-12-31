@@ -97,6 +97,7 @@ Decant is open to everyone. You no longer need an invite code to join.
 
 Also new
 Search, label scans and your cellar load faster.
+Fixed ratings splitting onto two lines on a wine's page.
 ```
 
 ## App Privacy (the "nutrition label")

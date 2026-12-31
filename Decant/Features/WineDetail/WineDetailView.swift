@@ -125,6 +125,7 @@ private struct WineDetailContent: View {
                         if let rating = wine.communityRating {
                             Text(rating.formatted(.number.precision(.fractionLength(1))))
                                 .font(.system(size: 40, weight: .semibold, design: .serif))
+                                .fixedSize()
                         }
                         StarRatingView(rating: wine.communityRating ?? 0, size: 15)
                     }
@@ -156,6 +157,8 @@ private struct WineDetailContent: View {
         return layout {
             Button { showRate = true } label: {
                 Label(model.myEntries.isEmpty ? "Rate" : "Log again", systemImage: "star.fill")
+                    .lineLimit(1)
+                    .fixedSize(horizontal: !large, vertical: false)
                     .frame(maxWidth: large ? .infinity : nil)
             }
             .buttonStyle(.primary)
