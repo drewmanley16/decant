@@ -235,7 +235,7 @@ struct FindPeopleView: View {
         List {
             switch people {
             case .loaded(let list) where list.isEmpty:
-                EmptyStateView(symbol: "person.2", title: "No one found", message: "Search by name or @username — or share your invite code from Profile.")
+                EmptyStateView(symbol: "person.2", title: "No one found", message: "Search by name or @username — or share your invite link from Profile.")
                     .listRowBackground(Color.clear)
             case .loaded(let list):
                 if trimmed.isEmpty { ResultsHeader(title: "Suggested") }

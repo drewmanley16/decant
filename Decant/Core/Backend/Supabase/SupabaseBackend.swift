@@ -89,7 +89,7 @@ final class SupabaseBackend: AuthService, WineCatalogService, TastingService, So
 
     /// Calls that only read, so repeating them can't duplicate anything.
     private static let readOperations: Set<String> = [
-        "restoreSession", "checkInvite", "invitePreview", "myInvite", "search", "wine", "vintages", "catalogSample",
+        "restoreSession", "invitePreview", "myInvite", "search", "wine", "vintages", "catalogSample",
         "recentlyViewed", "entries", "reviews", "friendRatings", "entry", "profileSummary", "searchUsers",
         "suggestedUsers", "following", "followers", "feed", "comments", "reactors", "notifications", "blockedUsers",
         "bottles", "placements", "collections", "settings", "wishlist", "history", "cachedMatch",
@@ -197,13 +197,6 @@ final class SupabaseBackend: AuthService, WineCatalogService, TastingService, So
             .eq("id", value: id.uuidString).execute()
     }
 
-    func checkInvite(_ code: String) async throws -> Bool {
-        try await run {
-            let data = try await client.rpc("check_invite", params: ["p_code": code]).execute().data
-            return try JSONDecoder().decode(Bool.self, from: data)
-        }
-    }
-
     func invitePreview(_ code: String) async -> Profile? {
         struct Row: Decodable { var id: UUID; var username: String; var displayName: String; var avatarUrl: String? }
         return try? await run {
@@ -212,18 +205,6 @@ final class SupabaseBackend: AuthService, WineCatalogService, TastingService, So
             return Profile(id: row.id, username: row.username, displayName: row.displayName.isEmpty ? row.username : row.displayName,
                            avatarURL: row.avatarUrl.flatMap(URL.init(string:)), bio: nil, isPrivate: false,
                            favoriteTypes: [], defaultVisibility: .everyone, createdAt: .now)
-        }
-    }
-
-    func redeemInvite(_ code: String) async throws -> Profile {
-        let id = try await me()
-        return try await run {
-            do {
-                try await client.rpc("redeem_invite", params: ["p_code": code]).execute()
-            } catch let error as PostgrestError where error.code == "P0001" {
-                throw AppError.validation(error.message)
-            }
-            return try await loadProfile(id)
         }
     }
 

@@ -69,9 +69,7 @@ final class AppEnvironment {
     var toast: Toast?
     /// A link opened from outside (share link or notification), shown over the tabs.
     var pendingLink: DeepLink?
-    /// An invite code from a link, pre-filled on the invite step.
-    var pendingInviteCode: String?
-    /// Who invited this person, once known from a link or a typed code. Shown during sign-up
+    /// Who invited this person, once known from an invite link. Shown during sign-up
     /// and suggested first on the Friends step.
     var inviter: Profile?
     @ObservationIgnored private var pushToken: String?
@@ -118,14 +116,9 @@ final class AppEnvironment {
                               cellar: backend, scans: backend, media: backend, remoteReader: nil)
     }
 
-    /// Signed in to the cloud but hasn't redeemed an invite code yet.
-    var needsInvite: Bool {
-        mode == .supabase && currentUser != nil && currentUser?.memberSince == nil
-    }
-
     func bootstrap() async {
         currentUser = await auth.restoreSession()
-        phase = currentUser != nil && onboardingComplete && !needsInvite ? .ready : .onboarding
+        phase = currentUser != nil && onboardingComplete ? .ready : .onboarding
         Telemetry.track("app_open", ["signed_in": currentUser != nil ? "yes" : "no", "phase": "\(phase)"])
         if phase == .ready { await registerForPushIfAllowed() }
     }
@@ -136,10 +129,10 @@ final class AppEnvironment {
         guard let link = DeepLink(url: url) else { return }
         if case .invite(let code) = link {
             if phase == .ready {
-                show(needsInvite ? "Invite code ready" : "You're already a member", symbol: "envelope.open.fill")
+                show("You're already a member", symbol: "envelope.open.fill")
+            } else {
+                Task { await lookUpInviter(code: code) }
             }
-            pendingInviteCode = code
-            if phase != .ready { Task { await lookUpInviter(code: code) } }
             return
         }
         guard phase == .ready else { return }

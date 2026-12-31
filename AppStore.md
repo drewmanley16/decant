@@ -115,7 +115,7 @@ To test scanning: tap the round Scan button, then point the camera at any wine l
 
 The cellar is in the Cellar tab. Shelves scroll sideways. Tap a bottle to open it in 3D, swipe left and right to move between bottles, and tap "Turn bottle" to rotate it and pinch to zoom.
 
-Decant is invite-only. The demo account below is already a member. To test creating a new account, use invite code <DEMO_INVITE_CODE>.
+Anyone can create an account.
 
 User-generated content safeguards (Guideline 1.2):
 • Users must accept the Terms of Use / Community Guidelines (zero tolerance for objectionable content) and confirm legal drinking age before using the app.
@@ -131,7 +131,6 @@ The demo account below already has tastings and cellar bottles.
 **Demo account** (Sign-In Information):
 - Username: `drewmanley16+appreview@gmail.com`
 - Password: kept out of this public repo. It was given to Drew directly; store it in a password manager.
-- Invite code for the reviewer notes: the demo account's code from Profile → Invite friends. Kept out of this public repo for the same reason: anyone could use it to join.
 
 ## Moderation runbook (needed to keep the 24-hour promise)
 Supabase dashboard → SQL Editor:
