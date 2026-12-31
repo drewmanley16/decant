@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Platform | iOS |
-| Name | **Decant** (fallback if taken: `Decant: Wine Scanner & Cellar`) |
+| Name | `Decant: Wine Scanner & Journal` (from 1.2; was `Decant: Wine Scanner & Cellar`) |
 | Primary language | English (U.S.) |
 | Bundle ID | `com.drewmanley.decant` |
 | SKU | `decant-ios-001` |
@@ -13,7 +13,7 @@
 
 ## App Information
 
-- **Subtitle** (30 chars max): `Scan, rate & cellar your wine`
+- **Subtitle** (30 chars max): `Cellar, diary & tasting notes` (from 1.2)
 - **Category:** Food & Drink. **Secondary:** Lifestyle.
 - **Content rights:** the app doesn't contain, show or access third-party content it lacks rights to. User content is moderated.
 - **Age rating questionnaire:**
@@ -63,9 +63,9 @@ Choose who sees each review: everyone, friends, or only you. Make your profile p
 Decant is for adults of legal drinking age. Please drink responsibly.
 ```
 
-**Keywords** (100 chars max, 98 used):
+**Keywords** (100 chars max, 96 used, from 1.2):
 ```
-wine,scanner,label,cellar,bottle,sommelier,tasting,notes,rating,vintage,red,white,collection,diary
+label,tracker,log,rating,collection,inventory,bottle,vintage,sommelier,grape,red,white,champagne
 ```
 > `vivino` was swapped for `bottle`: competitor names in keywords can get a first submission rejected under guideline 2.3.7.
 
@@ -88,6 +88,16 @@ All screenshots are flattened RGB with no alpha channel, which App Store Connect
 6. `6-stats.png`: your tasting statistics
 
 **Product page header** (Header and Search Results → Header): `screenshots/header/decant-header-3840x1646.png`.
+
+## Version 1.2
+
+**What's New:**
+```
+Decant is open to everyone. You no longer need an invite code to join.
+
+Also new
+Search, label scans and your cellar load faster.
+```
 
 ## App Privacy (the "nutrition label")
 Data used to track you: **No.**

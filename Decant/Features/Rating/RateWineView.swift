@@ -1,4 +1,5 @@
 import PhotosUI
+import StoreKit
 import SwiftUI
 
 /// Log a tasting, or edit one you already logged. New tastings use the
@@ -34,6 +35,7 @@ private struct QuickLogFlow: View {
     var wine: Wine
     @Environment(AppEnvironment.self) private var env
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.requestReview) private var requestReview
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step: Step = .rating
     @State private var draft = TastingDraft()
@@ -434,9 +436,14 @@ private struct QuickLogFlow: View {
         return draft.rating != nil || draft.review.nilIfBlank != nil || draft.personalNotes.nilIfBlank != nil
     }
 
-    /// Closes the flow, first offering notifications if the person hasn't been asked yet.
+    /// Closes the flow, first offering notifications if the person hasn't been asked yet,
+    /// or asking for a rating once they've saved a few wines. Never both.
     private func finish() async {
-        if await env.shouldOfferPush() { showPushPrimer = true } else { dismiss() }
+        if await env.shouldOfferPush() { showPushPrimer = true; return }
+        dismiss()
+        guard didSave, RatingAsk.take() else { return }
+        try? await Task.sleep(for: .milliseconds(900)) // let the sheet close first
+        requestReview()
     }
 
     private func save() async {
@@ -455,6 +462,7 @@ private struct QuickLogFlow: View {
             }
             let entry = try await env.tastings.addEntry(for: wine.id, draft: final)
             didSave = true
+            RatingAsk.countSave()
             Telemetry.track("log_saved", ["step": "\(step)", "rated": final.rating != nil ? "yes" : "no",
                                           "review": final.review.nilIfBlank != nil ? "yes" : "no",
                                           "photos": String(final.photoPaths.count), "cellar": final.addToCellar ? "yes" : "no"])
