@@ -4,7 +4,7 @@ import SwiftUI
 
 struct OnboardingFlow: View {
     enum Step: Int, CaseIterable {
-        case welcome, age, scan, social, cellar, signIn, invite, tastes, friends
+        case welcome, age, scan, social, cellar, signIn, tastes, friends
     }
 
     @Environment(AppEnvironment.self) private var env
@@ -33,7 +33,6 @@ struct OnboardingFlow: View {
                                         symbol: "person.2.wave.2", next: advance)
                 case .cellar: CellarPreviewStep(next: advance)
                 case .signIn: SignInStep(next: advance)
-                case .invite: InviteStep(next: advance)
                 case .tastes: TastesStep(selection: $favoriteTypes, next: saveTastes)
                 case .friends: FriendsStep(finish: { env.finishOnboarding() })
                 }
@@ -57,7 +56,7 @@ struct OnboardingFlow: View {
         }
         .onAppear {
             // Already signed in (e.g. reinstalled) — jump past the intro, but never past the age gate.
-            if env.currentUser != nil { step = !ageAndTermsConfirmed ? .age : env.needsInvite ? .invite : .tastes }
+            if env.currentUser != nil { step = ageAndTermsConfirmed ? .tastes : .age }
             #if DEBUG
             // Layout checks: `-onboardingStep tastes` opens straight on that step.
             if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-onboardingStep"),
@@ -130,8 +129,7 @@ struct OnboardingFlow: View {
 
     private func advance() {
         guard var next = Step(rawValue: step.rawValue + 1) else { return }
-        if next == .signIn, env.currentUser != nil { next = .invite }
-        if next == .invite, !env.needsInvite { next = .tastes }
+        if next == .signIn, env.currentUser != nil { next = .tastes }
         go(to: next, forward: true)
     }
 
@@ -141,7 +139,7 @@ struct OnboardingFlow: View {
     }
 
     private func skipIntro() {
-        go(to: env.currentUser == nil ? .signIn : env.needsInvite ? .invite : .tastes, forward: true)
+        go(to: env.currentUser == nil ? .signIn : .tastes, forward: true)
     }
 
     private func saveTastes() {
@@ -643,7 +641,6 @@ private struct SignInStep: View {
     }
 }
 
-/// Decant is invite-only: a new account needs a member's code before it can post.
 /// "Jaden Brown invited you", shown when the app was opened from an invite link.
 private struct InvitedByChip: View {
     var inviter: Profile
@@ -660,175 +657,6 @@ private struct InvitedByChip: View {
         .background(.white.opacity(0.12), in: Capsule())
         .overlay(Capsule().strokeBorder(Palette.gold.opacity(0.45), lineWidth: 1))
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Pulls a six-character invite code out of pasted text: the bare code, or an invite link.
-func extractInviteCode(_ text: String) -> String? {
-    var candidate = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    if let range = candidate.range(of: "/invite/", options: .caseInsensitive) {
-        candidate = String(candidate[range.upperBound...])
-    }
-    let code = String(candidate.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(6))
-    return code.count == 6 ? code : nil
-}
-
-private struct InviteStep: View {
-    var next: () -> Void
-    @Environment(AppEnvironment.self) private var env
-    @State private var code = ""
-    @State private var busy = false
-    @State private var error: String?
-    @State private var attempts = 0
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        FitScroll {
-        VStack(spacing: 22) {
-            Spacer().frame(height: 40)
-            Image(systemName: "envelope.open.fill")
-                .font(.system(size: 50, weight: .light))
-                .foregroundStyle(Palette.burgundy)
-                .symbolEffect(.bounce, value: attempts)
-                .frame(width: 120, height: 120)
-                .background(Palette.burgundy.opacity(0.08), in: Circle())
-                .entrance(0)
-            Text("By invitation").eyebrow().entrance(1)
-            Text("Enter your invite code").font(Typo.title).multilineTextAlignment(.center).entrance(2)
-            Group {
-                if let inviter = env.inviter {
-                    Text("**\(inviter.displayName)** invited you. Enter or paste the code from their invite.")
-                } else {
-                    Text("Decant is invite-only for now. Ask a friend who's already on Decant for their code — you'll find it on their profile.")
-                }
-            }
-            .multilineTextAlignment(.center).foregroundStyle(Palette.secondaryText).entrance(3)
-
-            CodeBoxes(code: code, focused: focused)
-                .overlay {
-                    TextField("", text: $code)
-                        .textContentType(.oneTimeCode)
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
-                        .keyboardType(.asciiCapable)
-                        .focused($focused)
-                        .opacity(0.02)
-                        .accessibilityLabel("Invite code")
-                }
-                .onTapGesture { focused = true }
-                .modifier(Shake(animatableData: CGFloat(attempts)))
-                .entrance(4)
-                .onChange(of: code) { _, new in
-                    let cleaned = String(new.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(6))
-                    if cleaned != new { code = cleaned }
-                    error = nil
-                    if cleaned.count == 6 { Task { await redeem() } }
-                }
-
-            if code.isEmpty {
-                // The system paste button reads the clipboard without the "Allow Paste" alert.
-                PasteButton(payloadType: String.self) { strings in
-                    let pasted = strings.lazy.compactMap(extractInviteCode).first
-                    Task { @MainActor in
-                        if let pasted { code = pasted } else { error = "That doesn't look like an invite code." }
-                    }
-                }
-                .labelStyle(.titleAndIcon)
-                .buttonBorderShape(.capsule)
-                .tint(Palette.burgundy)
-                .entrance(4)
-            }
-
-            if let error {
-                Label(error, systemImage: "exclamationmark.circle.fill")
-                    .font(.footnote.weight(.medium)).foregroundStyle(Palette.burgundy)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            Spacer()
-            Button { Task { await redeem() } } label: {
-                ZStack {
-                    Text("Join Decant").opacity(busy ? 0 : 1)
-                    if busy { ProgressView().tint(.white) }
-                }
-            }
-            .buttonStyle(.primary)
-            .disabled(code.count < 6 || busy)
-            .entrance(5)
-            Button("Use a different account") { Task { await env.signOut() } }
-                .font(.subheadline.weight(.semibold))
-                .entrance(6)
-        }
-        .padding(28)
-        }
-        .animation(.smooth(duration: 0.3), value: error)
-        .sensoryFeedback(.error, trigger: attempts)
-        .task {
-            try? await Task.sleep(for: .seconds(0.6))
-            if let link = env.pendingInviteCode, code.isEmpty {
-                env.pendingInviteCode = nil
-                code = link // redeems automatically once six characters are in
-            } else {
-                focused = true
-            }
-        }
-        .onChange(of: env.pendingInviteCode) { _, link in
-            guard let link else { return }
-            env.pendingInviteCode = nil
-            code = link
-        }
-    }
-
-    private func redeem() async {
-        guard code.count == 6, !busy else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            // Look the inviter up first: once this code's last use is taken, it no longer resolves.
-            await env.lookUpInviter(code: code)
-            env.currentUser = try await env.auth.redeemInvite(code)
-            Telemetry.track("invite_redeemed")
-            focused = false
-            env.show("Welcome to Decant", symbol: "party.popper.fill")
-            next()
-        } catch {
-            self.error = error.localizedDescription
-            Telemetry.track("invite_failed", ["error": error.localizedDescription])
-            withAnimation(.default) { attempts += 1 }
-        }
-    }
-}
-
-private struct CodeBoxes: View {
-    var code: String
-    var focused: Bool
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ForEach(0..<6, id: \.self) { i in
-                let chars = Array(code)
-                let filled = i < chars.count
-                let active = focused && i == min(chars.count, 5)
-                Text(filled ? String(chars[i]) : "")
-                    .font(.system(size: 26, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Palette.charcoal)
-                    .frame(width: 46, height: 58)
-                    .background(Palette.creamElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(active ? Palette.burgundy : filled ? Palette.burgundy.opacity(0.35) : Palette.hairline,
-                                      lineWidth: active ? 2 : 1))
-                    .scaleEffect(filled ? 1 : 0.96)
-                    .animation(.spring(response: 0.25, dampingFraction: 0.6), value: filled)
-                    .animation(.smooth(duration: 0.2), value: active)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-private struct Shake: GeometryEffect {
-    var animatableData: CGFloat
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(CGAffineTransform(translationX: 9 * sin(animatableData * .pi * 4), y: 0))
     }
 }
 

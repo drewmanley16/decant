@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Platform | iOS |
-| Name | **Decant** (fallback if taken: `Decant: Wine Scanner & Cellar`) |
+| Name | `Decant: Wine Scanner & Journal` (from 1.2; was `Decant: Wine Scanner & Cellar`) |
 | Primary language | English (U.S.) |
 | Bundle ID | `com.drewmanley.decant` |
 | SKU | `decant-ios-001` |
@@ -13,7 +13,7 @@
 
 ## App Information
 
-- **Subtitle** (30 chars max): `Scan, rate & cellar your wine`
+- **Subtitle** (30 chars max): `Cellar, diary & tasting notes` (from 1.2)
 - **Category:** Food & Drink. **Secondary:** Lifestyle.
 - **Content rights:** the app doesn't contain, show or access third-party content it lacks rights to. User content is moderated.
 - **Age rating questionnaire:**
@@ -63,9 +63,9 @@ Choose who sees each review: everyone, friends, or only you. Make your profile p
 Decant is for adults of legal drinking age. Please drink responsibly.
 ```
 
-**Keywords** (100 chars max, 98 used):
+**Keywords** (100 chars max, 96 used, from 1.2):
 ```
-wine,scanner,label,cellar,bottle,sommelier,tasting,notes,rating,vintage,red,white,collection,diary
+label,tracker,log,rating,collection,inventory,bottle,vintage,sommelier,grape,red,white,champagne
 ```
 > `vivino` was swapped for `bottle`: competitor names in keywords can get a first submission rejected under guideline 2.3.7.
 
@@ -88,6 +88,17 @@ All screenshots are flattened RGB with no alpha channel, which App Store Connect
 6. `6-stats.png`: your tasting statistics
 
 **Product page header** (Header and Search Results → Header): `screenshots/header/decant-header-3840x1646.png`.
+
+## Version 1.2
+
+**What's New:**
+```
+Decant is open to everyone. You no longer need an invite code to join.
+
+Also new
+Search, label scans and your cellar load faster.
+Fixed ratings splitting onto two lines on a wine's page.
+```
 
 ## App Privacy (the "nutrition label")
 Data used to track you: **No.**
@@ -115,7 +126,7 @@ To test scanning: tap the round Scan button, then point the camera at any wine l
 
 The cellar is in the Cellar tab. Shelves scroll sideways. Tap a bottle to open it in 3D, swipe left and right to move between bottles, and tap "Turn bottle" to rotate it and pinch to zoom.
 
-Decant is invite-only. The demo account below is already a member. To test creating a new account, use invite code <DEMO_INVITE_CODE>.
+Anyone can create an account.
 
 User-generated content safeguards (Guideline 1.2):
 • Users must accept the Terms of Use / Community Guidelines (zero tolerance for objectionable content) and confirm legal drinking age before using the app.
@@ -131,7 +142,6 @@ The demo account below already has tastings and cellar bottles.
 **Demo account** (Sign-In Information):
 - Username: `drewmanley16+appreview@gmail.com`
 - Password: kept out of this public repo. It was given to Drew directly; store it in a password manager.
-- Invite code for the reviewer notes: the demo account's code from Profile → Invite friends. Kept out of this public repo for the same reason: anyone could use it to join.
 
 ## Moderation runbook (needed to keep the 24-hour promise)
 Supabase dashboard → SQL Editor:

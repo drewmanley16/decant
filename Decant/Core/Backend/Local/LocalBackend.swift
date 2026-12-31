@@ -127,15 +127,8 @@ final class LocalBackend: AuthService, WineCatalogService, TastingService, Socia
         await store.write { $0.currentUserID = nil }
     }
 
-    // Local Mode has no other people to invite, so everyone is a member.
-    func checkInvite(_ code: String) async throws -> Bool { true }
-
+    // Local Mode has no other people to invite.
     func invitePreview(_ code: String) async -> Profile? { nil }
-
-    func redeemInvite(_ code: String) async throws -> Profile {
-        guard let profile = await restoreSession() else { throw AppError.notSignedIn }
-        return profile
-    }
 
     func myInvite() async throws -> InviteStatus {
         let id = try await me()

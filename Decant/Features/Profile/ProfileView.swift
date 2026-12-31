@@ -361,7 +361,7 @@ private struct ProfileContent: View {
     }
 }
 
-/// Your personal invite code, ready to copy or share.
+/// Your personal invite link, ready to copy or share.
 private struct InviteCard: View {
     var invite: InviteStatus
     @Environment(AppEnvironment.self) private var env
@@ -373,19 +373,13 @@ private struct InviteCard: View {
                     .font(Typo.title3)
                     .foregroundStyle(Palette.charcoal)
                 Spacer()
-                Text(invite.isUnlimited ? "Unlimited"
-                     : invite.remaining == 0 ? "All used" : "\(invite.remaining) of \(invite.maxUses) left")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(invite.remaining == 0 ? Palette.secondaryText : Palette.burgundy)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Palette.burgundy.opacity(0.08), in: Capsule())
             }
-            Text("Decant is invite-only. Share your code with people you'd like to taste with.")
+            Text("Send your link to people you'd like to taste with. They'll see it's from you and can follow you when they join.")
                 .font(.callout).foregroundStyle(Palette.secondaryText)
             HStack(spacing: 10) {
                 Button {
-                    UIPasteboard.general.string = invite.code
-                    env.show("Invite code copied", symbol: "doc.on.doc.fill")
+                    UIPasteboard.general.url = DeepLink.invite(invite.code).url
+                    env.show("Invite link copied", symbol: "doc.on.doc.fill")
                 } label: {
                     HStack {
                         Text(invite.code)
@@ -402,9 +396,9 @@ private struct InviteCard: View {
                         .strokeBorder(Palette.gold.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                 }
                 .buttonStyle(PressableCardStyle())
-                .accessibilityLabel("Copy invite code \(invite.code.map(String.init).joined(separator: " "))")
+                .accessibilityLabel("Copy invite link")
                 ShareLink(item: DeepLink.invite(invite.code).url,
-                          message: Text("Join me on Decant, the wine diary. My invite code is \(invite.code).")) {
+                          message: Text("Join me on Decant, the wine diary.")) {
                     Image(systemName: "square.and.arrow.up")
                         .font(.headline)
                         .foregroundStyle(.white)
@@ -412,7 +406,6 @@ private struct InviteCard: View {
                         .background(Palette.burgundy, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .accessibilityLabel("Share invite")
-                .disabled(invite.remaining == 0)
             }
         }
         .cardSurface()
